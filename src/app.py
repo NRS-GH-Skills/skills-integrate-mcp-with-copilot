@@ -28,7 +28,7 @@ app.mount("/static", StaticFiles(directory=os.path.join(Path(__file__).parent,
 TEACHERS_FILE = current_dir / "teachers.json"
 SESSION_COOKIE = "teacher_session"
 SESSION_DURATION = 8 * 60 * 60
-sessions: dict[str, float] = {}
+sessions: dict[str, tuple[float, str]] = {}
 
 
 class LoginDetails(BaseModel):
@@ -57,11 +57,13 @@ def verify_teacher(username: str, password: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
-def require_teacher(teacher_session: str | None = Cookie(default=None)) -> None:
-    if not teacher_session or sessions.get(teacher_session, 0) <= time.monotonic():
+def require_teacher(teacher_session: str | None = Cookie(default=None)) -> str:
+    session = sessions.get(teacher_session) if teacher_session else None
+    if session is None or session[0] <= time.monotonic():
         if teacher_session:
             sessions.pop(teacher_session, None)
         raise HTTPException(status_code=401, detail="Teacher login required")
+    return session[1]
 
 
 @app.post("/auth/login")
@@ -72,17 +74,17 @@ def login(details: LoginDetails, response: Response,
     if teacher_session:
         sessions.pop(teacher_session, None)
     token = secrets.token_urlsafe(32)
-    sessions[token] = time.monotonic() + SESSION_DURATION
+    sessions[token] = (time.monotonic() + SESSION_DURATION, details.username)
     response.set_cookie(
         SESSION_COOKIE, token, max_age=SESSION_DURATION, httponly=True,
         samesite="strict", secure=os.environ.get("SECURE_COOKIES") == "true",
     )
-    return {"message": "Logged in"}
+    return {"message": "Logged in", "username": details.username}
 
 
 @app.get("/auth/session")
-def get_session(_: None = Depends(require_teacher)):
-    return {"authenticated": True}
+def get_session(username: str = Depends(require_teacher)):
+    return {"authenticated": True, "username": username}
 
 
 @app.post("/auth/logout")
@@ -186,7 +188,7 @@ def signup_for_activity(activity_name: str, email: str):
 
 @app.delete("/activities/{activity_name}/unregister")
 def unregister_from_activity(activity_name: str, email: str,
-                             _: None = Depends(require_teacher)):
+                             _: str = Depends(require_teacher)):
     """Unregister a student from an activity"""
     # Validate activity exists
     if activity_name not in activities:

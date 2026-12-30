@@ -78,8 +78,9 @@ class TeacherAuthTests(unittest.TestCase):
         return asyncio.run(request(method, path, **kwargs))
 
     def login(self):
-        status, headers, _ = self.send("POST", "/auth/login", body={"username": "teacher", "password": "test-password"})
+        status, headers, body = self.send("POST", "/auth/login", body={"username": "teacher", "password": "test-password"})
         self.assertEqual(status, 200)
+        self.assertEqual(body["username"], "teacher")
         cookie = SimpleCookie()
         cookie.load(headers[b"set-cookie"].decode())
         self.assertTrue(cookie["teacher_session"]["httponly"])
@@ -98,7 +99,9 @@ class TeacherAuthTests(unittest.TestCase):
 
     def test_login_signup_unregister_and_logout(self):
         cookie = self.login()
-        self.assertEqual(self.send("GET", "/auth/session", cookie=cookie)[0], 200)
+        status, _, body = self.send("GET", "/auth/session", cookie=cookie)
+        self.assertEqual(status, 200)
+        self.assertEqual(body, {"authenticated": True, "username": "teacher"})
         query = {"email": "new@example.com"}
         self.assertEqual(self.send("POST", "/activities/Chess Club/signup", query=query, cookie=cookie)[0], 200)
         self.assertEqual(self.send("POST", "/activities/Chess Club/signup", query=query, cookie=cookie)[0], 400)
@@ -111,7 +114,7 @@ class TeacherAuthTests(unittest.TestCase):
         self.assertEqual(self.send("POST", "/auth/login", body={"username": "teacher", "password": "wrong"})[0], 401)
         cookie = self.login()
         token = cookie.split("=", 1)[1]
-        application.sessions[token] = time.monotonic() - 1
+        application.sessions[token] = (time.monotonic() - 1, "teacher")
         self.assertEqual(self.send("GET", "/auth/session", cookie=cookie)[0], 401)
 
     def test_missing_credential_file_fails_closed(self):

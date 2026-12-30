@@ -17,8 +17,11 @@ document.addEventListener("DOMContentLoaded", () => {
     messageDiv.className = type;
   }
 
-  function updateAccount(authenticated) {
+  function updateAccount(authenticated, username = "") {
     isTeacher = authenticated;
+    const accountLabel = authenticated ? `Teacher account: ${username}` : "Teacher account";
+    accountButton.title = accountLabel;
+    accountButton.setAttribute("aria-label", accountLabel);
     openLogin.classList.toggle("hidden", authenticated);
     logoutButton.classList.toggle("hidden", !authenticated);
   }
@@ -63,9 +66,10 @@ document.addEventListener("DOMContentLoaded", () => {
         loginError.classList.remove("hidden");
         return;
       }
+      const { username } = await response.json();
       loginForm.reset();
       loginDialog.close();
-      updateAccount(true);
+      updateAccount(true, username);
       await fetchActivities();
     } catch (error) {
       loginError.textContent = "Unable to log in. Please try again.";
@@ -250,7 +254,8 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!response.ok && response.status !== 401) {
         throw new Error("Unable to check teacher session");
       }
-      updateAccount(response.ok);
+      const session = response.ok ? await response.json() : null;
+      updateAccount(response.ok, session?.username);
     } catch (error) {
       showMessage("Unable to check login status.", "error");
       console.error("Error checking session:", error);

@@ -32,6 +32,15 @@ header {
   z-index: 1;
 }
 
+#account-button {
+  background-color: #fff;
+  color: #1a237e;
+}
+
+#account-button:hover {
+  background-color: #e8eaf6;
+}
+
 #account-panel {
   position: absolute;
   right: 0;
@@ -44,6 +53,12 @@ header {
 
 #account-panel button {
   width: 100%;
+  background-color: #1a237e;
+  color: #fff;
+}
+
+#account-panel button:hover {
+  background-color: #283593;
 }
 
 dialog {

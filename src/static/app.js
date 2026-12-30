@@ -3,7 +3,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
   const messageDiv = document.getElementById("message");
-  const signupContainer = document.getElementById("signup-container");
   const accountButton = document.getElementById("account-button");
   const accountPanel = document.getElementById("account-panel");
   const openLogin = document.getElementById("open-login");
@@ -20,7 +19,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function updateAccount(authenticated) {
     isTeacher = authenticated;
-    signupContainer.classList.toggle("hidden", !authenticated);
     openLogin.classList.toggle("hidden", authenticated);
     logoutButton.classList.toggle("hidden", !authenticated);
   }
@@ -228,10 +226,6 @@ document.addEventListener("DOMContentLoaded", () => {
         // Refresh activities list to show updated participants
         fetchActivities();
       } else {
-        if (response.status === 401) {
-          updateAccount(false);
-          await fetchActivities();
-        }
         messageDiv.textContent = result.detail || "An error occurred";
         messageDiv.className = "error";
       }

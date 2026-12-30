@@ -86,13 +86,15 @@ class TeacherAuthTests(unittest.TestCase):
         self.assertEqual(cookie["teacher_session"]["samesite"], "strict")
         return f"teacher_session={cookie['teacher_session'].value}"
 
-    def test_public_read_and_mutations_require_login(self):
+    def test_public_read_and_signup_but_removal_requires_login(self):
         self.assertEqual(self.send("GET", "/activities")[0], 200)
         query = {"email": "new@example.com"}
-        self.assertEqual(self.send("POST", "/activities/Chess Club/signup", query=query)[0], 401)
+        self.assertEqual(self.send("POST", "/activities/Chess Club/signup", query=query)[0], 200)
+        self.assertEqual(self.send("POST", "/activities/Chess Club/signup", query=query)[0], 400)
+        self.assertEqual(self.send("DELETE", "/activities/Chess Club/unregister", query=query)[0], 401)
         query = {"email": self.participants[0]}
         self.assertEqual(self.send("DELETE", "/activities/Chess Club/unregister", query=query)[0], 401)
-        self.assertEqual(application.activities["Chess Club"]["participants"], self.participants)
+        self.assertEqual(application.activities["Chess Club"]["participants"], self.participants + ["new@example.com"])
 
     def test_login_signup_unregister_and_logout(self):
         cookie = self.login()
@@ -102,7 +104,8 @@ class TeacherAuthTests(unittest.TestCase):
         self.assertEqual(self.send("POST", "/activities/Chess Club/signup", query=query, cookie=cookie)[0], 400)
         self.assertEqual(self.send("DELETE", "/activities/Chess Club/unregister", query=query, cookie=cookie)[0], 200)
         self.assertEqual(self.send("POST", "/auth/logout", cookie=cookie)[0], 200)
-        self.assertEqual(self.send("POST", "/activities/Chess Club/signup", query=query, cookie=cookie)[0], 401)
+        self.assertEqual(self.send("POST", "/activities/Chess Club/signup", query=query, cookie=cookie)[0], 200)
+        self.assertEqual(self.send("DELETE", "/activities/Chess Club/unregister", query=query, cookie=cookie)[0], 401)
 
     def test_invalid_credentials_and_expired_session(self):
         self.assertEqual(self.send("POST", "/auth/login", body={"username": "teacher", "password": "wrong"})[0], 401)
@@ -114,7 +117,9 @@ class TeacherAuthTests(unittest.TestCase):
     def test_missing_credential_file_fails_closed(self):
         application.TEACHERS_FILE.unlink()
         self.assertEqual(self.send("POST", "/auth/login", body={"username": "teacher", "password": "test-password"})[0], 503)
-        self.assertEqual(self.send("POST", "/activities/Chess Club/signup", query={"email": "new@example.com"})[0], 401)
+        query = {"email": "new@example.com"}
+        self.assertEqual(self.send("POST", "/activities/Chess Club/signup", query=query)[0], 200)
+        self.assertEqual(self.send("DELETE", "/activities/Chess Club/unregister", query=query)[0], 401)
 
     def test_account_provisioning_creates_usable_hashed_credentials(self):
         application.TEACHERS_FILE.unlink()

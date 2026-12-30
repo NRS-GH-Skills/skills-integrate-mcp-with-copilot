@@ -5,7 +5,8 @@ A super simple FastAPI application that allows students to view and sign up for 
 ## Features
 
 - View all available extracurricular activities
-- Teachers can sign up and unregister students after logging in
+- Anyone can sign up for an activity
+- Teachers can unregister students after logging in
 - Anyone can view activities and participants
 
 ## Getting Started
@@ -37,8 +38,9 @@ A super simple FastAPI application that allows students to view and sign up for 
    - API documentation: http://localhost:8000/docs
    - Alternative documentation: http://localhost:8000/redoc
 
-Click the account icon to log in. Registration and removal controls appear
-only for teachers, and the API also requires a teacher session. Sessions
+Click the account icon to log in. Registration is available to everyone;
+removal controls appear only for teachers, and the removal API requires a
+teacher session. Sessions
 expire after eight hours or a server restart. They are stored in the application
 process, so this setup requires a single worker. Set `SECURE_COOKIES=true` when
 serving over HTTPS; the default is intended for local HTTP development.

@@ -5,11 +5,17 @@ A super simple FastAPI application that allows students to view and sign up
 for extracurricular activities at Mergington High School.
 """
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
+import hashlib
+import hmac
+import json
 import os
 from pathlib import Path
+import secrets
+import time
 
 app = FastAPI(title="Mergington High School API",
               description="API for viewing and signing up for extracurricular activities")
@@ -18,6 +24,74 @@ app = FastAPI(title="Mergington High School API",
 current_dir = Path(__file__).parent
 app.mount("/static", StaticFiles(directory=os.path.join(Path(__file__).parent,
           "static")), name="static")
+
+TEACHERS_FILE = current_dir / "teachers.json"
+SESSION_COOKIE = "teacher_session"
+SESSION_DURATION = 8 * 60 * 60
+sessions: dict[str, float] = {}
+
+
+class LoginDetails(BaseModel):
+    username: str
+    password: str
+
+
+def verify_teacher(username: str, password: str) -> bool:
+    try:
+        with TEACHERS_FILE.open(encoding="utf-8") as file:
+            teachers = json.load(file)
+        if not isinstance(teachers, dict):
+            raise ValueError("Expected a JSON object")
+        credential = teachers.get(username)
+        if credential is None:
+            return False
+        salt = bytes.fromhex(credential["salt"])
+        expected = bytes.fromhex(credential["password_hash"])
+        if len(salt) != 16 or len(expected) != 32:
+            raise ValueError("Invalid credential length")
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(
+            status_code=503, detail="Teacher credentials are not configured correctly"
+        ) from exc
+    actual = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 600_000)
+    return hmac.compare_digest(actual, expected)
+
+
+def require_teacher(teacher_session: str | None = Cookie(default=None)) -> None:
+    if not teacher_session or sessions.get(teacher_session, 0) <= time.monotonic():
+        if teacher_session:
+            sessions.pop(teacher_session, None)
+        raise HTTPException(status_code=401, detail="Teacher login required")
+
+
+@app.post("/auth/login")
+def login(details: LoginDetails, response: Response,
+          teacher_session: str | None = Cookie(default=None)):
+    if not verify_teacher(details.username, details.password):
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    if teacher_session:
+        sessions.pop(teacher_session, None)
+    token = secrets.token_urlsafe(32)
+    sessions[token] = time.monotonic() + SESSION_DURATION
+    response.set_cookie(
+        SESSION_COOKIE, token, max_age=SESSION_DURATION, httponly=True,
+        samesite="strict", secure=os.environ.get("SECURE_COOKIES") == "true",
+    )
+    return {"message": "Logged in"}
+
+
+@app.get("/auth/session")
+def get_session(_: None = Depends(require_teacher)):
+    return {"authenticated": True}
+
+
+@app.post("/auth/logout")
+def logout(response: Response, teacher_session: str | None = Cookie(default=None)):
+    if teacher_session:
+        sessions.pop(teacher_session, None)
+    response.delete_cookie(SESSION_COOKIE)
+    return {"message": "Logged out"}
+
 
 # In-memory activity database
 activities = {
@@ -89,7 +163,8 @@ def get_activities():
 
 
 @app.post("/activities/{activity_name}/signup")
-def signup_for_activity(activity_name: str, email: str):
+def signup_for_activity(activity_name: str, email: str,
+                        _: None = Depends(require_teacher)):
     """Sign up a student for an activity"""
     # Validate activity exists
     if activity_name not in activities:
@@ -111,7 +186,8 @@ def signup_for_activity(activity_name: str, email: str):
 
 
 @app.delete("/activities/{activity_name}/unregister")
-def unregister_from_activity(activity_name: str, email: str):
+def unregister_from_activity(activity_name: str, email: str,
+                             _: None = Depends(require_teacher)):
     """Unregister a student from an activity"""
     # Validate activity exists
     if activity_name not in activities:
